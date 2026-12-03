@@ -5,9 +5,10 @@ import { parseDate, type ParsedDate } from '../utils/nlpDate'
 type QuickAddInputProps = {
   inputRef: RefObject<HTMLInputElement | null>
   onAdd: (title: string, date: string | null) => void
+  placeholder?: string
 }
 
-export function QuickAddInput({ inputRef, onAdd }: QuickAddInputProps) {
+export function QuickAddInput({ inputRef, onAdd, placeholder = '记下想做的事…' }: QuickAddInputProps) {
   const [title, setTitle] = useState('')
   const [parsed, setParsed] = useState<ParsedDate | null>(null)
   const composing = useRef(false)
@@ -44,7 +45,7 @@ export function QuickAddInput({ inputRef, onAdd }: QuickAddInputProps) {
           if (event.key === 'Escape') event.currentTarget.blur()
           if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
         }}
-        placeholder="记下想做的事…" aria-label="添加任务" />
+        placeholder={placeholder} aria-label="添加任务" />
       {parsed && <button type="button" className="date-chip" onClick={restoreDate} aria-label={`取消日期 ${parsed.text}`}>{parsed.text}</button>}
       <button className="quick-add-submit" type="submit" disabled={!title.trim()}>添加</button>
     </form>

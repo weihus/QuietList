@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ListType, Task } from '../types/task'
-import { localDate } from '../utils/date'
+import type { ListType, Task, ViewType } from '../types/task'
+import { formatShortDate, localDate, tomorrowDate } from '../utils/date'
 import { loadTasks, saveTasks, TASKS_KEY } from './localStore'
 import { validateTasks } from '../sync/passphrase'
 import { mergeTasks } from '../sync/merge'
 
 type UndoEntry = { id: string; previous: Partial<Task> }
+export type TaskNotice = { text: string; undoable?: boolean; targetView?: ViewType }
 
 export function useTaskStore() {
   const [tasks, setTasks] = useState<Task[]>(loadTasks)
@@ -13,7 +14,7 @@ export function useTaskStore() {
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const [pending, setPending] = useState<Set<string>>(new Set())
   const undoStack = useRef<UndoEntry[]>([])
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<TaskNotice | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const commit = useCallback((next: Task[]) => {
@@ -21,11 +22,19 @@ export function useTaskStore() {
     saveTasks(next)
     setTasks(next)
   }, [])
-  const notify = useCallback((text: string) => {
-    setNotice(text)
+  const clearNotice = useCallback(() => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
-    noticeTimer.current = setTimeout(() => setNotice(''), 3000)
+    noticeTimer.current = null
+    setNotice(null)
   }, [])
+  const notify = useCallback((next: TaskNotice) => {
+    setNotice(next)
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    noticeTimer.current = setTimeout(() => setNotice(null), 3500)
+  }, [])
+  const announce = useCallback((text: string, targetView?: ViewType) => {
+    notify({ text, targetView })
+  }, [notify])
   const update = useCallback((id: string, patch: Partial<Task>) => {
     commit(tasksRef.current.map(task => task.id === id ? { ...task, ...patch, updatedAt: Math.max(Date.now(), task.updatedAt + 1) } : task))
   }, [commit])
@@ -42,7 +51,7 @@ export function useTaskStore() {
     if (!task || task.deletedAt !== null || task.completedAt !== null) return
     undoStack.current.push({ id, previous: { completedAt: task.completedAt } })
     update(id, { completedAt: Date.now() })
-    notify('已完成')
+    notify({ text: '已完成', undoable: true })
   }, [cancelPending, notify, update])
   useEffect(() => {
     const flush = () => {
@@ -63,6 +72,7 @@ export function useTaskStore() {
     const now = Date.now()
     const task: Task = { id: crypto.randomUUID(), title, notes: '', list: date ? 'today' : list, scheduledDate: date ?? (list === 'today' ? localDate() : null), subtasks: [], order: Math.max(now, ...tasksRef.current.map(item => item.order + 1)), completedAt: null, createdAt: now, updatedAt: now, deletedAt: null }
     commit([...tasksRef.current, task])
+    return task
   }, [commit])
   const toggle = useCallback((id: string) => {
     if (timers.current.has(id)) { cancelPending(id); return }
@@ -81,7 +91,18 @@ export function useTaskStore() {
     if (!task || (task.list === list && task.scheduledDate === scheduledDate)) return
     undoStack.current.push({ id, previous: { list: task.list, scheduledDate: task.scheduledDate } })
     update(id, { list, scheduledDate })
-    notify('已移动')
+    const today = localDate()
+    const tomorrow = tomorrowDate(today)
+    const text = list === 'anytime'
+      ? '已放入待办池'
+      : scheduledDate === today
+        ? '已移入今天'
+        : scheduledDate === tomorrow
+          ? '已安排到明天'
+          : scheduledDate
+            ? `已安排到 ${formatShortDate(scheduledDate)}`
+            : '已移动'
+    notify({ text, undoable: true })
   }, [notify, update])
   const remove = useCallback((id: string) => {
     const task = tasksRef.current.find(item => item.id === id)
@@ -89,7 +110,7 @@ export function useTaskStore() {
     cancelPending(id)
     undoStack.current.push({ id, previous: { deletedAt: task.deletedAt } })
     update(id, { deletedAt: Date.now() })
-    notify('已删除')
+    notify({ text: '已删除', undoable: true })
   }, [cancelPending, notify, update])
   const reorder = useCallback((ids: string[]) => {
     const selected = tasksRef.current.filter(task => ids.includes(task.id)).sort((a, b) => a.order - b.order)
@@ -106,8 +127,8 @@ export function useTaskStore() {
     if (!entry) return
     cancelPending(entry.id)
     update(entry.id, entry.previous)
-    setNotice('')
-  }, [cancelPending, update])
+    clearNotice()
+  }, [cancelPending, clearNotice, update])
   const getSnapshot = useCallback(() => tasksRef.current, [])
   const applyRemote = useCallback((incoming: Task[]) => {
     const next = mergeTasks(tasksRef.current, incoming)
@@ -129,5 +150,5 @@ export function useTaskStore() {
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [applyRemote])
-  return { tasks, pending, notice, add, update, toggle, move, remove, reorder, undo, getSnapshot, applyRemote }
+  return { tasks, pending, notice, add, update, toggle, move, remove, reorder, undo, announce, clearNotice, getSnapshot, applyRemote }
 }

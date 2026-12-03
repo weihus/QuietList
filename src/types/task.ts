@@ -1,4 +1,5 @@
 export type ListType = 'today' | 'anytime'
+export type ViewType = 'today' | 'tomorrow' | 'anytime'
 
 export interface Subtask {
   id: string
