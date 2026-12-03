@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Info } from 'lucide-react'
 
-export function AboutPopover() {
+interface AboutPopoverProps {
+  hasUpdate?: boolean
+  updating?: boolean
+  onUpdate?: () => void
+}
+
+export function AboutPopover({ hasUpdate = false, updating = false, onUpdate }: AboutPopoverProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -21,6 +27,7 @@ export function AboutPopover() {
       <p><b>今天</b>，放下想要完成的事。没做完也没关系，可以留到明天。</p>
       <p><b>待办池</b>，收留暂时不想安排日期的事。</p>
       <p><b>同步</b>，用同一口令在设备间加密同步；请妥善保管口令，并定期导出备份。</p>
+      {hasUpdate && onUpdate && <p className="about-update"><span>发现新版本</span><button type="button" disabled={updating} onClick={onUpdate}>{updating ? '更新中…' : '立即更新'}</button></p>}
     </div>}
   </div>
 }
